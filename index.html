@@ -29,7 +29,7 @@
     // MI: Berrien (26021), Van Buren (26159), Cass (26027), St. Joseph (26149)
     // IN: Lake (18089), Porter (18127), LaPorte (18091), St. Joseph (18141), Elkhart (18039),
     //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
-    const TARGET_COUNTIES = "GEOID IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
+    const TARGET_COUNTIES = "FIPS IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
     const PADDING_PX = 25;       // Breathing room around your 15 counties when stretched
     const BORDER_WEIGHT = 2.67;  // Exact outline width (2.67px) for both your 15 counties & all US States
     const FRAME_COUNT = 8;       // Number of 5-min frames (8 = 35 mins)
@@ -48,7 +48,7 @@
       const esriScript = document.createElement('script');
       esriScript.src = 'https://' + cdnBase + '/esri-leaflet/3.0.19/esri-leaflet.min.js';
       esriScript.onload = initRadar;
-      esriScript.onerror = initRadar; // Ensures map still loads even if plugin CDN delays
+      esriScript.onerror = initRadar;
       document.body.appendChild(esriScript);
     };
     document.body.appendChild(script);
@@ -75,16 +75,16 @@
         map.getPane('bordersPane').style.zIndex = 650;
         map.getPane('bordersPane').style.pointerEvents = 'none';
 
-        const tigerBase = 'https://' + ['tigerweb', 'geo', 'census', 'gov'].join('.') + '/arcgis/rest/services/TIGERweb/State_County/MapServer';
+        const arcgisPortal = 'https://' + ['services', 'arcgis', 'com'].join('.') + '/P3ePLMYs2RVChkJx/arcgis/rest/services';
         let countyBounds = null;
 
-        // Filtered 15 County Borders (Crisp Black, 2.67px)
+        // Shoreline-Clipped 15 County Borders (Strictly locked at all zoom levels)
         const countyLayer = L.esri.featureLayer({
-          url: `${tigerBase}/1`,
+          url: `${arcgisPortal}/USA_Counties_Generalized/FeatureServer/0`,
           pane: 'bordersPane',
           where: TARGET_COUNTIES,
-          simplifyFactor: 0.5,
-          precision: 4,
+          simplifyFactor: 0.3,
+          precision: 5,
           style: () => ({
             color: '#000000',
             weight: BORDER_WEIGHT,
@@ -108,12 +108,12 @@
           }
         });
 
-        // All US State Borders (Crisp Black, 2.67px)
+        // Shoreline-Clipped US State Borders (No lines cutting across the Great Lakes)
         L.esri.featureLayer({
-          url: `${tigerBase}/0`,
+          url: `${arcgisPortal}/USA_States_Generalized/FeatureServer/0`,
           pane: 'bordersPane',
-          simplifyFactor: 0.5,
-          precision: 4,
+          simplifyFactor: 0.3,
+          precision: 5,
           style: () => ({
             color: '#000000',
             weight: BORDER_WEIGHT,
