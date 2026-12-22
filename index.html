@@ -45,10 +45,17 @@
     function initRadar() {
       const map = L.map('map', { zoomControl: false }).setView(CENTER, ZOOM);
 
-      const baseDomain = ['basemaps', 'cartocdn', 'com'].join('.');
-      L.tileLayer(`https://{s}.${baseDomain}/dark_all/{z}/{x}/{y}{r}.png`, {
-        subdomains: 'abcd',
+      const esriServices = 'https://' + ['server', 'arcgisonline', 'com'].join('.') + '/ArcGIS/rest/services';
+
+      // Esri World Imagery (Satellite)
+      L.tileLayer(`${esriServices}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
         maxZoom: 18
+      }).addTo(map);
+
+      // Optional: Roads, borders, and city names on top of the radar (Imagery Hybrid look)
+      L.tileLayer(`${esriServices}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, {
+        maxZoom: 18,
+        zIndex: 20
       }).addTo(map);
 
       let radarLayers = [];
