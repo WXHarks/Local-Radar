@@ -63,49 +63,36 @@
       let animationTimer = null;
 
       async function loadRadar() {
-        try {
-          const apiDomain = ['api', 'rainviewer', 'com'].join('.');
-          const res = await fetch(`https://${apiDomain}/public/weather-maps.json`);
-          const data = await res.json();
-          const host = data.host;
-          const pastFrames = data.radar.past;
+        const iemHost = 'https://' + ['mesonet', 'agron', 'iastate', 'edu'].join('.');
+        // 12 frames covering the last 55 minutes in 5-minute steps (oldest -> newest)
+        const offsets = [
+          '-m55m', '-m50m', '-m45m', '-m40m', '-m35m', '-m30m',
+          '-m25m', '-m20m', '-m15m', '-m10m', '-m05m', ''
+        ];
 
-          const newLayers = [];
+        const now = Date.now();
+        const newLayers = [];
 
-          pastFrames.forEach((frame, i) => {
-            const url = `${host}${frame.path}/256/{z}/{x}/{y}/${COLOR_SCHEME}/${SMOOTH_RADAR}_${SHOW_SNOW}.png`;
-            const layer = L.tileLayer(url, {
-              opacity: 0.01, // Forces browser to download & decode all tiles immediately
-              zIndex: 10 + i,
-              maxNativeZoom: 7,
-              maxZoom: 18,
-              keepBuffer: 4
-            });
-
-            // Automatically retry any tile that gets rate-limited by the CDN
-            layer.on('tileerror', function(e) {
-              if (!e.tile._retried) {
-                e.tile._retried = true;
-                setTimeout(() => {
-                  e.tile.src = e.tile.src + '?r=' + Date.now();
-                }, 800 + (i * 150));
-              }
-            });
-
-            layer.addTo(map);
-            newLayers.push({ time: frame.time, layer });
+        offsets.forEach((suffix, i) => {
+          const url = `${iemHost}/cache/tile.py/1.0.0/nexrad-n0q-900913${suffix}/{z}/{x}/{y}.png`;
+          const layer = L.tileLayer(url, {
+            opacity: 0.01,
+            zIndex: 10 + i,
+            maxNativeZoom: 12,
+            maxZoom: 18,
+            keepBuffer: 4
           });
 
-          // Give tiles 1.5 seconds to finish pre-fetching before swapping out old loop
-          setTimeout(() => {
-            radarLayers.forEach(item => map.removeLayer(item.layer));
-            radarLayers = newLayers;
-            startAnimation();
-          }, 1500);
+          layer.addTo(map);
+          const frameTime = Math.floor((now - ((offsets.length - 1 - i) * 5 * 60 * 1000)) / 1000);
+          newLayers.push({ time: frameTime, layer });
+        });
 
-        } catch (err) {
-          document.getElementById('timestamp').innerText = 'Radar feed unavailable';
-        }
+        setTimeout(() => {
+          radarLayers.forEach(item => map.removeLayer(item.layer));
+          radarLayers = newLayers;
+          startAnimation();
+        }, 1200);
       }
 
       function startAnimation() {
