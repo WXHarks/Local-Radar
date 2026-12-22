@@ -7,6 +7,9 @@
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1116; }
     .leaflet-control-attribution { display: none !important; }
+    .smooth-radar {
+      filter: blur(1.5px) contrast(1.15) saturate(1.2);
+    }
     #timestamp {
       position: absolute; bottom: 14px; left: 14px; z-index: 1000;
       background: rgba(15, 20, 28, 0.85); color: #fff;
@@ -24,9 +27,6 @@
     // --- CUSTOMIZE THESE SETTINGS ---
     const CENTER = [41.6764, -86.2520]; // South Bend, IN
     const ZOOM = 7;
-    const COLOR_SCHEME = 6; // 2: Universal Blue, 4: TWC Style, 6: Classic NEXRAD, 8: Dark Sky
-    const SMOOTH_RADAR = 1; // 1 = smooth blend, 0 = crisp pixels
-    const SHOW_SNOW = 1;    // 1 = distinct snow colors, 0 = rain palette only
     const FRAME_DELAY_MS = 650; // Animation speed (lower = faster)
     // --------------------------------
 
@@ -52,79 +52,92 @@
         maxZoom: 18
       }).addTo(map);
 
-      // Optional: Roads, borders, and city names on top of the radar (Imagery Hybrid look)
+      // Roads, borders, and city names on top of the radar (Imagery Hybrid look)
       L.tileLayer(`${esriServices}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, {
         maxZoom: 18,
         zIndex: 20
       }).addTo(map);
 
-      let radarLayers = [];
+      let readyLayers = [];
       let currentIndex = 0;
       let animationTimer = null;
 
       async function loadRadar() {
         const iemHost = 'https://' + ['mesonet', 'agron', 'iastate', 'edu'].join('.');
-        // 12 frames covering the last 55 minutes in 5-minute steps (oldest -> newest)
+        // 8 frames (last 35 mins) loads quickly and prevents browser connection bottlenecks
         const offsets = [
-          '-m55m', '-m50m', '-m45m', '-m40m', '-m35m', '-m30m',
-          '-m25m', '-m20m', '-m15m', '-m10m', '-m05m', ''
+          '-m35m', '-m30m', '-m25m', '-m20m', '-m15m', '-m10m', '-m05m', ''
         ];
 
         const now = Date.now();
-        const newLayers = [];
+        const incomingLayers = [];
+        let loadedCount = 0;
 
         offsets.forEach((suffix, i) => {
           const url = `${iemHost}/cache/tile.py/1.0.0/nexrad-n0q-900913${suffix}/{z}/{x}/{y}.png`;
           const layer = L.tileLayer(url, {
-            opacity: 0.01,
+            opacity: 0,
             zIndex: 10 + i,
             maxNativeZoom: 12,
             maxZoom: 18,
-            keepBuffer: 4
+            keepBuffer: 6,
+            updateWhenIdle: true,
+            className: 'smooth-radar'
+          });
+
+          const frameTime = Math.floor((now - ((offsets.length - 1 - i) * 5 * 60 * 1000)) / 1000);
+          const frameObj = { time: frameTime, layer, ready: false };
+
+          // Mark frame as ready ONLY after all visible tiles finish downloading
+          layer.on('load', () => {
+            frameObj.ready = true;
+            loadedCount++;
+            if (loadedCount === 1 && !readyLayers.length) {
+              readyLayers = incomingLayers;
+              startAnimation();
+            }
           });
 
           layer.addTo(map);
-          const frameTime = Math.floor((now - ((offsets.length - 1 - i) * 5 * 60 * 1000)) / 1000);
-          newLayers.push({ time: frameTime, layer });
+          incomingLayers.push(frameObj);
         });
 
+        // Swap in the new set once ready, cleaning up old frames
         setTimeout(() => {
-          radarLayers.forEach(item => map.removeLayer(item.layer));
-          radarLayers = newLayers;
-          startAnimation();
-        }, 1200);
+          if (readyLayers !== incomingLayers) {
+            readyLayers.forEach(item => map.removeLayer(item.layer));
+            readyLayers = incomingLayers;
+          }
+        }, 4000);
       }
 
       function startAnimation() {
         if (animationTimer) clearInterval(animationTimer);
         animationTimer = setInterval(() => {
-          if (!radarLayers.length) return;
-          radarLayers.forEach((item, idx) => {
-            item.layer.setOpacity(idx === currentIndex ? 0.8 : 0.01);
+          const playable = readyLayers.filter(f => f.ready);
+          if (!playable.length) return;
+
+          const activeFrame = playable[currentIndex % playable.length];
+          readyLayers.forEach(item => {
+            item.layer.setOpacity(item === activeFrame ? 0.82 : 0);
           });
-          const date = new Date(radarLayers[currentIndex].time * 1000);
+
+          const date = new Date(activeFrame.time * 1000);
           document.getElementById('timestamp').innerText =
             'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          currentIndex = (currentIndex + 1) % radarLayers.length;
+          currentIndex = (currentIndex + 1) % playable.length;
         }, FRAME_DELAY_MS);
       }
 
-      function startAnimation() {
-        if (animationTimer) clearInterval(animationTimer);
-        animationTimer = setInterval(() => {
-          if (!radarLayers.length) return;
-          radarLayers.forEach((item, idx) => {
-            item.layer.setOpacity(idx === currentIndex ? 0.78 : 0);
-          });
-          const date = new Date(radarLayers[currentIndex].time * 1000);
-          document.getElementById('timestamp').innerText =
-            'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          currentIndex = (currentIndex + 1) % radarLayers.length;
-        }, FRAME_DELAY_MS);
-      }
+      // Re-verify tile readiness after panning or zooming to a new region
+      map.on('moveend', () => {
+        readyLayers.forEach(f => {
+          if (f.layer.isLoading()) f.ready = false;
+        });
+      });
 
       loadRadar();
-      setInterval(loadRadar, 5 * 60 * 1000);
+      setInterval(loadRadar, 5 * 60 * 1000); // Auto-refresh every 5 minutes
     }
   </script>
 </body>
