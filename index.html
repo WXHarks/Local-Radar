@@ -80,7 +80,7 @@
 
         // Shoreline-Clipped 15 County Borders (Strictly locked at all zoom levels)
         const countyLayer = L.esri.featureLayer({
-          url: `${arcgisPortal}/USA_Counties_Generalized/FeatureServer/0`,
+          url: `${arcgisPortal}/USA_Counties_Generalized_Boundaries/FeatureServer/0`,
           pane: 'bordersPane',
           where: TARGET_COUNTIES,
           simplifyFactor: 0.3,
@@ -110,7 +110,7 @@
 
         // Shoreline-Clipped US State Borders (No lines cutting across the Great Lakes)
         L.esri.featureLayer({
-          url: `${arcgisPortal}/USA_States_Generalized/FeatureServer/0`,
+          url: `${arcgisPortal}/USA_States_Generalized_Boundaries/FeatureServer/0`,
           pane: 'bordersPane',
           simplifyFactor: 0.3,
           precision: 5,
