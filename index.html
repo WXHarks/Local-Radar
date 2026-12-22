@@ -63,9 +63,10 @@
         maxZoom: 18
       }).addTo(map);
 
-      // City names and highways on top of radar
-      L.tileLayer(`${esriServices}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, {
+      // Highways only on top of radar (no white dashed county/state lines)
+      L.tileLayer(`${esriServices}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, {
         maxZoom: 18,
+        opacity: 0.65,
         zIndex: 25
       }).addTo(map);
 
