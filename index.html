@@ -63,19 +63,24 @@
         maxZoom: 18
       }).addTo(map);
 
-      // Highways only on top of radar (no white dashed county/state lines)
+      // Pane 1: Black County & State Borders (sits above radar)
+      map.createPane('bordersPane');
+      map.getPane('bordersPane').style.zIndex = 650;
+      map.getPane('bordersPane').style.pointerEvents = 'none';
+
+      // Pane 2: Nationwide Highways & Shields (sits ABOVE the 650 black borders)
+      map.createPane('shieldsPane');
+      map.getPane('shieldsPane').style.zIndex = 700;
+      map.getPane('shieldsPane').style.pointerEvents = 'none';
+
+      // All US Highways & Route Shields on top of borders (no white dashed county lines)
       L.tileLayer(`${esriServices}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, {
         maxZoom: 18,
-        opacity: 0.65,
-        zIndex: 25
+        opacity: 0.85,
+        pane: 'shieldsPane'
       }).addTo(map);
 
       if (L.esri) {
-        // Top pane so black borders always sit cleanly above the radar
-        map.createPane('bordersPane');
-        map.getPane('bordersPane').style.zIndex = 650;
-        map.getPane('bordersPane').style.pointerEvents = 'none';
-
         const arcgisPortal = 'https://' + ['services', 'arcgis', 'com'].join('.') + '/P3ePLMYs2RVChkJx/arcgis/rest/services';
         let countyBounds = null;
 
