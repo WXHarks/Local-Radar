@@ -73,12 +73,20 @@
           radarLayers.forEach(item => map.removeLayer(item.layer));
           radarLayers = [];
 
-          pastFrames.forEach(frame => {
+          pastFrames.forEach((frame, i) => {
+          setTimeout(() => {
             const url = `${host}${frame.path}/256/{z}/{x}/{y}/${COLOR_SCHEME}/${SMOOTH_RADAR}_${SHOW_SNOW}.png`;
-            const layer = L.tileLayer(url, { opacity: 0, zIndex: 10 });
+            const layer = L.tileLayer(url, {
+              opacity: 0,
+              zIndex: 10,
+              maxNativeZoom: 7, // Prevents missing tiles when zoomed in past level 7
+              maxZoom: 18
+            });
             layer.addTo(map);
             radarLayers.push({ time: frame.time, layer });
-          });
+            if (radarLayers.length === 1) startAnimation();
+          }, i * 120); // Staggers tile requests by 120ms to avoid CDN rate limits
+        });
 
           startAnimation();
         } catch (err) {
