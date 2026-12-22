@@ -30,7 +30,7 @@
     // IN: Lake (18089), Porter (18127), LaPorte (18091), St. Joseph (18141), Elkhart (18039),
     //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
     const TARGET_COUNTIES = "GEOID IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
-    const PADDING_PX = 25; // Breathing room around your 15 counties when stretched
+    const PADDING_PX = 25;       // Breathing room around your 15 counties when stretched
     const BORDER_WEIGHT = 2.67;  // Exact outline width (2.67px) for both your 15 counties & all US States
     const FRAME_COUNT = 8;       // Number of 5-min frames (8 = 35 mins)
     const FRAME_DELAY_MS = 650;  // Animation speed (lower = faster)
@@ -46,8 +46,9 @@
     script.src = 'https://' + cdnBase + '/leaflet/1.9.4/leaflet.min.js';
     script.onload = () => {
       const esriScript = document.createElement('script');
-      esriScript.src = 'https://' + cdnBase + '/esri-leaflet/3.0.12/esri-leaflet.min.js';
+      esriScript.src = 'https://' + cdnBase + '/esri-leaflet/3.0.19/esri-leaflet.min.js';
       esriScript.onload = initRadar;
+      esriScript.onerror = initRadar; // Ensures map still loads even if plugin CDN delays
       document.body.appendChild(esriScript);
     };
     document.body.appendChild(script);
@@ -68,58 +69,59 @@
         zIndex: 25
       }).addTo(map);
 
-      // Top pane so black borders always sit cleanly above the radar
-      map.createPane('bordersPane');
-      map.getPane('bordersPane').style.zIndex = 650;
-      map.getPane('bordersPane').style.pointerEvents = 'none';
+      if (L.esri) {
+        // Top pane so black borders always sit cleanly above the radar
+        map.createPane('bordersPane');
+        map.getPane('bordersPane').style.zIndex = 650;
+        map.getPane('bordersPane').style.pointerEvents = 'none';
 
-      const tigerBase = 'https://' + ['tigerweb', 'geo', 'census', 'gov'].join('.') + '/arcgis/rest/services/TIGERweb/State_County/MapServer';
+        const tigerBase = 'https://' + ['tigerweb', 'geo', 'census', 'gov'].join('.') + '/arcgis/rest/services/TIGERweb/State_County/MapServer';
+        let countyBounds = null;
 
-      let countyBounds = null;
+        // Filtered 15 County Borders (Crisp Black, 2.67px)
+        const countyLayer = L.esri.featureLayer({
+          url: `${tigerBase}/1`,
+          pane: 'bordersPane',
+          where: TARGET_COUNTIES,
+          simplifyFactor: 0.5,
+          precision: 4,
+          style: () => ({
+            color: '#000000',
+            weight: BORDER_WEIGHT,
+            opacity: 1.0,
+            fillOpacity: 0
+          })
+        }).addTo(map);
 
-      // Filtered 15 County Borders (Crisp Black, 2.67px)
-      const countyLayer = L.esri.featureLayer({
-        url: `${tigerBase}/1`,
-        pane: 'bordersPane',
-        where: TARGET_COUNTIES,
-        simplifyFactor: 0.5,
-        precision: 4,
-        style: () => ({
-          color: '#000000',
-          weight: BORDER_WEIGHT,
-          opacity: 1.0,
-          fillOpacity: 0
-        })
-      }).addTo(map);
+        // Automatically fit the view to all 15 counties on load & when stretched
+        countyLayer.query().where(TARGET_COUNTIES).bounds((error, latLngBounds) => {
+          if (!error && latLngBounds) {
+            countyBounds = latLngBounds;
+            map.fitBounds(countyBounds, { padding: L.point(PADDING_PX, PADDING_PX) });
+          }
+        });
 
-      // Automatically fit the view to all 15 counties on load & when stretched
-      countyLayer.query().where(TARGET_COUNTIES).bounds((error, latLngBounds) => {
-        if (!error && latLngBounds) {
-          countyBounds = latLngBounds;
-          map.fitBounds(countyBounds, { padding: PADDING_PX });
-        }
-      });
+        window.addEventListener('resize', () => {
+          map.invalidateSize();
+          if (countyBounds) {
+            map.fitBounds(countyBounds, { padding: L.point(PADDING_PX, PADDING_PX) });
+          }
+        });
 
-      window.addEventListener('resize', () => {
-        map.invalidateSize();
-        if (countyBounds) {
-          map.fitBounds(countyBounds, { padding: new L.Point(PADDING_PX, PADDING_PX });
-        }
-      });
-
-      // All US State Borders (Crisp Black, 2.67px)
-      L.esri.featureLayer({
-        url: `${tigerBase}/0`,
-        pane: 'bordersPane',
-        simplifyFactor: 0.5,
-        precision: 4,
-        style: () => ({
-          color: '#000000',
-          weight: BORDER_WEIGHT,
-          opacity: 1.0,
-          fillOpacity: 0
-        })
-      }).addTo(map);
+        // All US State Borders (Crisp Black, 2.67px)
+        L.esri.featureLayer({
+          url: `${tigerBase}/0`,
+          pane: 'bordersPane',
+          simplifyFactor: 0.5,
+          precision: 4,
+          style: () => ({
+            color: '#000000',
+            weight: BORDER_WEIGHT,
+            opacity: 1.0,
+            fillOpacity: 0
+          })
+        }).addTo(map);
+      }
 
       let activeFrames = [];
       let currentIndex = 0;
