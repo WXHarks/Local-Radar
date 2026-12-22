@@ -7,34 +7,13 @@
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1116; }
     .leaflet-control-attribution { display: none !important; }
-    .smooth-radar {
-      filter: blur(1.4px) contrast(1.15) saturate(1.2);
-      transition: opacity 0.25s linear;
-    }
+    .smooth-radar { filter: blur(1.4px) contrast(1.15) saturate(1.2); transition: opacity 0.25s linear; }
     #top-banner-wrap {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 68px; /* Sleeker banner height */
-      display: flex;
-      align-items: stretch;
-      z-index: 2000;
-      pointer-events: none;
+      position: absolute; top: 0; left: 0; width: 100%; height: 95px;
+      display: flex; align-items: stretch; z-index: 2000; pointer-events: none;
     }
-    #banner-logo {
-      height: 100%;
-      width: auto; /* Keeps exact aspect ratio so logo.jpg never distorts */
-      flex-shrink: 0;
-      display: block;
-    }
-    #banner-bar {
-      flex: 1; /* Stretches backbanner.png smoothly across the remaining width */
-      height: 100%;
-      min-width: 0;
-      object-fit: fill;
-      display: block;
-    }
+    #banner-logo { height: 100%; width: auto; flex-shrink: 0; display: block; }
+    #banner-bar { flex: 1; height: 100%; min-width: 0; object-fit: fill; display: block; }
     #timestamp {
       position: absolute; bottom: 14px; left: 14px; z-index: 1000;
       background: rgba(15, 20, 28, 0.85); color: #fff;
@@ -53,23 +32,15 @@
   <div id="timestamp">Loading radar...</div>
 
   <script>
-    // --- CUSTOMIZE THESE SETTINGS ---
-    // MI: Berrien (26021), Van Buren (26159), Cass (26027), St. Joseph (26149)
-    // IN: Lake (18089), Porter (18127), LaPorte (18091), St. Joseph (18141), Elkhart (18039),
-    //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
     const TARGET_COUNTIES = "FIPS IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
-
-    // Broadcast framing matched to the 68px top banner:
-    const PAD_TOP = 85;          // 68px banner + 17px breathing room above Van Buren County
-    const PAD_LEFT = 15;         // Tight left edge (Lake County / Chicago shoreline)
-    const PAD_BOTTOM = 15;       // Tight bottom edge (below Winamac / Rochester)
-    const PAD_RIGHT = 15;        // Tight right edge (east of LaGrange / Sturgis)
-    const MAX_FIT_ZOOM = 9.2;    // Lets the 15 counties fill the full height & width
-
-    const BORDER_WEIGHT = 2.67;  // Exact outline width (2.67px) for both your 15 counties & all US States
-    const FRAME_COUNT = 8;       // Number of 5-min frames (8 = 35 mins)
-    const FRAME_DELAY_MS = 650;  // Animation speed (lower = faster)
-    // --------------------------------
+    const PAD_TOP = 112;
+    const PAD_LEFT = 15;
+    const PAD_BOTTOM = 15;
+    const PAD_RIGHT = 15;
+    const MAX_FIT_ZOOM = 9.2;
+    const BORDER_WEIGHT = 2.67;
+    const FRAME_COUNT = 8;
+    const FRAME_DELAY_MS = 650;
 
     const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs';
     const css = document.createElement('link');
@@ -90,29 +61,20 @@
 
     function initRadar() {
       const map = L.map('map', { zoomControl: false, zoomSnap: 0.1 }).setView([41.78, -86.35], 8.5);
-
       const esriServices = 'https://' + ['server', 'arcgisonline', 'com'].join('.') + '/ArcGIS/rest/services';
 
-      // Esri World Imagery (Satellite)
-      L.tileLayer(`${esriServices}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
-        maxZoom: 18
-      }).addTo(map);
+      L.tileLayer(`${esriServices}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 18 }).addTo(map);
 
-      // Pane 1: Black County & State Borders (sits above radar)
       map.createPane('bordersPane');
       map.getPane('bordersPane').style.zIndex = 650;
       map.getPane('bordersPane').style.pointerEvents = 'none';
 
-      // Pane 2: Nationwide Highways & Shields (sits ABOVE the 650 black borders)
       map.createPane('shieldsPane');
       map.getPane('shieldsPane').style.zIndex = 700;
       map.getPane('shieldsPane').style.pointerEvents = 'none';
 
-      // All US Highways & Route Shields on top of borders (no white dashed county lines)
       L.tileLayer(`${esriServices}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, {
-        maxZoom: 18,
-        opacity: 0.85,
-        pane: 'shieldsPane'
+        maxZoom: 18, opacity: 0.85, pane: 'shieldsPane'
       }).addTo(map);
 
       function applyViewBounds(bounds) {
@@ -127,22 +89,15 @@
         const arcgisPortal = 'https://' + ['services', 'arcgis', 'com'].join('.') + '/P3ePLMYs2RVChkJx/arcgis/rest/services';
         let countyBounds = null;
 
-        // Shoreline-Clipped 15 County Borders (Strictly locked at all zoom levels)
         const countyLayer = L.esri.featureLayer({
           url: `${arcgisPortal}/USA_Counties_Generalized_Boundaries/FeatureServer/0`,
           pane: 'bordersPane',
           where: TARGET_COUNTIES,
           simplifyFactor: 0.3,
           precision: 5,
-          style: () => ({
-            color: '#000000',
-            weight: BORDER_WEIGHT,
-            opacity: 1.0,
-            fillOpacity: 0
-          })
+          style: () => ({ color: '#000000', weight: BORDER_WEIGHT, opacity: 1.0, fillOpacity: 0 })
         }).addTo(map);
 
-        // Automatically fit the view to all 15 counties on load & when stretched
         countyLayer.query().where(TARGET_COUNTIES).bounds((error, latLngBounds) => {
           if (!error && latLngBounds) {
             countyBounds = latLngBounds;
@@ -152,23 +107,15 @@
 
         window.addEventListener('resize', () => {
           map.invalidateSize();
-          if (countyBounds) {
-            applyViewBounds(countyBounds);
-          }
+          if (countyBounds) applyViewBounds(countyBounds);
         });
 
-        // Shoreline-Clipped US State Borders (No lines cutting across the Great Lakes)
         L.esri.featureLayer({
           url: `${arcgisPortal}/USA_States_Generalized_Boundaries/FeatureServer/0`,
           pane: 'bordersPane',
           simplifyFactor: 0.3,
           precision: 5,
-          style: () => ({
-            color: '#000000',
-            weight: BORDER_WEIGHT,
-            opacity: 1.0,
-            fillOpacity: 0
-          })
+          style: () => ({ color: '#000000', weight: BORDER_WEIGHT, opacity: 1.0, fillOpacity: 0 })
         }).addTo(map);
       }
 
@@ -194,19 +141,10 @@
         const bbox = `${sw.x},${sw.y},${ne.x},${ne.y}`;
 
         const params = new URLSearchParams({
-          SERVICE: 'WMS',
-          VERSION: '1.1.1',
-          REQUEST: 'GetMap',
-          LAYERS: 'nexrad-n0q-wmst',
-          FORMAT: 'image/png',
-          TRANSPARENT: 'TRUE',
-          SRS: 'EPSG:3857',
-          BBOX: bbox,
-          WIDTH: size.x,
-          HEIGHT: size.y,
-          TIME: isoTime
+          SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap',
+          LAYERS: 'nexrad-n0q-wmst', FORMAT: 'image/png', TRANSPARENT: 'TRUE',
+          SRS: 'EPSG:3857', BBOX: bbox, WIDTH: size.x, HEIGHT: size.y, TIME: isoTime
         });
-
         return `${iemHost}/cgi-bin/wms/nexrad/n0q-t.cgi?${params.toString()}`;
       }
 
@@ -221,18 +159,14 @@
         times.forEach((dt, idx) => {
           const iso = dt.toISOString().slice(0, 16) + ':00Z';
           const url = buildWmsUrl(iso, bounds, size);
-
           const img = new Image();
           img.onload = () => {
             if (gen !== loadGeneration) return;
             const overlay = L.imageOverlay(url, bounds, {
-              opacity: 0,
-              zIndex: 10 + idx,
-              className: 'smooth-radar'
+              opacity: 0, zIndex: 10 + idx, className: 'smooth-radar'
             });
             staging[idx] = { time: dt, overlay };
             completed++;
-
             if (completed === times.length) {
               activeFrames.forEach(f => f && map.removeLayer(f.overlay));
               activeFrames = staging.filter(Boolean);
@@ -240,9 +174,7 @@
               startAnimation();
             }
           };
-          img.onerror = () => {
-            completed++;
-          };
+          img.onerror = () => { completed++; };
           img.src = url;
         });
       }
@@ -252,11 +184,7 @@
         animationTimer = setInterval(() => {
           if (!activeFrames.length) return;
           const idx = currentIndex % activeFrames.length;
-
-          activeFrames.forEach((item, i) => {
-            item.overlay.setOpacity(i === idx ? 0.82 : 0);
-          });
-
+          activeFrames.forEach((item, i) => item.overlay.setOpacity(i === idx ? 0.82 : 0));
           document.getElementById('timestamp').innerText =
             'RADAR • ' + activeFrames[idx].time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           currentIndex = (idx + 1) % activeFrames.length;
@@ -272,3 +200,6 @@
       loadRadar();
       setInterval(loadRadar, 5 * 60 * 1000);
     }
+  </script>
+</body>
+</html>
