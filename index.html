@@ -4,7 +4,6 @@
   <meta charset="utf-8" />
   <title>South Bend Live Radar</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="https://cloudflare.com" />
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1116; }
     .leaflet-control-attribution { display: none !important; }
@@ -21,7 +20,6 @@
   <div id="map"></div>
   <div id="timestamp">Loading radar...</div>
 
-  <script src="https://cloudflare.com"></script>
   <script>
     // --- CUSTOMIZE THESE SETTINGS ---
     const CENTER = [41.6764, -86.2520]; // South Bend, IN
@@ -32,60 +30,72 @@
     const FRAME_DELAY_MS = 650; // Animation speed (lower = faster)
     // --------------------------------
 
-    const map = L.map('map', { zoomControl: false }).setView(CENTER, ZOOM);
+    // Load Leaflet CSS & JS dynamically so URLs stay intact
+    const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs/leaflet/1.9.4';
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://' + cdnBase + '/leaflet.min.css';
+    document.head.appendChild(css);
 
-    // Dark broadcast-style basemap (CartoDB Dark Matter)
-    const baseDomain = ['basemaps', 'cartocdn', 'com'].join('.');
-    L.tileLayer(`https://{s}.${baseDomain}/dark_all/{z}/{x}/{y}{r}.png`, {
-      subdomains: 'abcd',
-      maxZoom: 18
-    }).addTo(map);
+    const script = document.createElement('script');
+    script.src = 'https://' + cdnBase + '/leaflet.min.js';
+    script.onload = initRadar;
+    document.body.appendChild(script);
 
-    let radarLayers = [];
-    let currentIndex = 0;
-    let animationTimer = null;
+    function initRadar() {
+      const map = L.map('map', { zoomControl: false }).setView(CENTER, ZOOM);
 
-    async function loadRadar() {
-      try {
-        const apiDomain = ['api', 'rainviewer', 'com'].join('.');
-        const res = await fetch(`https://${apiDomain}/public/weather-maps.json`);
-        const data = await res.json();
-        const host = data.host;
-        const pastFrames = data.radar.past;
+      const baseDomain = ['basemaps', 'cartocdn', 'com'].join('.');
+      L.tileLayer(`https://{s}.${baseDomain}/dark_all/{z}/{x}/{y}{r}.png`, {
+        subdomains: 'abcd',
+        maxZoom: 18
+      }).addTo(map);
 
-        radarLayers.forEach(item => map.removeLayer(item.layer));
-        radarLayers = [];
+      let radarLayers = [];
+      let currentIndex = 0;
+      let animationTimer = null;
 
-        pastFrames.forEach(frame => {
-          const url = `${host}${frame.path}/256/{z}/{x}/{y}/${COLOR_SCHEME}/${SMOOTH_RADAR}_${SHOW_SNOW}.png`;
-          const layer = L.tileLayer(url, { opacity: 0, zIndex: 10 });
-          layer.addTo(map);
-          radarLayers.push({ time: frame.time, layer });
-        });
+      async function loadRadar() {
+        try {
+          const apiDomain = ['api', 'rainviewer', 'com'].join('.');
+          const res = await fetch(`https://${apiDomain}/public/weather-maps.json`);
+          const data = await res.json();
+          const host = data.host;
+          const pastFrames = data.radar.past;
 
-        startAnimation();
-      } catch (err) {
-        document.getElementById('timestamp').innerText = 'Radar feed unavailable';
+          radarLayers.forEach(item => map.removeLayer(item.layer));
+          radarLayers = [];
+
+          pastFrames.forEach(frame => {
+            const url = `${host}${frame.path}/256/{z}/{x}/{y}/${COLOR_SCHEME}/${SMOOTH_RADAR}_${SHOW_SNOW}.png`;
+            const layer = L.tileLayer(url, { opacity: 0, zIndex: 10 });
+            layer.addTo(map);
+            radarLayers.push({ time: frame.time, layer });
+          });
+
+          startAnimation();
+        } catch (err) {
+          document.getElementById('timestamp').innerText = 'Radar feed unavailable';
+        }
       }
-    }
 
-    function startAnimation() {
-      if (animationTimer) clearInterval(animationTimer);
-      animationTimer = setInterval(() => {
-        if (!radarLayers.length) return;
-        radarLayers.forEach((item, idx) => {
-          item.layer.setOpacity(idx === currentIndex ? 0.78 : 0);
-        });
-        const date = new Date(radarLayers[currentIndex].time * 1000);
-        document.getElementById('timestamp').innerText =
-          'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        currentIndex = (currentIndex + 1) % radarLayers.length;
-      }, FRAME_DELAY_MS);
-    }
+      function startAnimation() {
+        if (animationTimer) clearInterval(animationTimer);
+        animationTimer = setInterval(() => {
+          if (!radarLayers.length) return;
+          radarLayers.forEach((item, idx) => {
+            item.layer.setOpacity(idx === currentIndex ? 0.78 : 0);
+          });
+          const date = new Date(radarLayers[currentIndex].time * 1000);
+          document.getElementById('timestamp').innerText =
+            'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          currentIndex = (currentIndex + 1) % radarLayers.length;
+        }, FRAME_DELAY_MS);
+      }
 
-    loadRadar();
-    setInterval(loadRadar, 5 * 60 * 1000);
+      loadRadar();
+      setInterval(loadRadar, 5 * 60 * 1000);
+    }
   </script>
 </body>
 </html>
-
