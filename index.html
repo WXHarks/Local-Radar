@@ -11,14 +11,28 @@
       filter: blur(1.4px) contrast(1.15) saturate(1.2);
       transition: opacity 0.25s linear;
     }
-    #top-banner {
+    #top-banner-wrap {
       position: absolute;
       top: 0;
       left: 0;
       width: 100%;
-      height: auto;
+      height: 68px; /* Sleeker banner height */
+      display: flex;
+      align-items: stretch;
       z-index: 2000;
       pointer-events: none;
+    }
+    #banner-logo {
+      height: 100%;
+      width: auto; /* Keeps exact aspect ratio so logo.jpg never distorts */
+      flex-shrink: 0;
+      display: block;
+    }
+    #banner-bar {
+      flex: 1; /* Stretches backbanner.png smoothly across the remaining width */
+      height: 100%;
+      min-width: 0;
+      object-fit: fill;
       display: block;
     }
     #timestamp {
@@ -32,7 +46,10 @@
 </head>
 <body>
   <div id="map"></div>
-  <img id="top-banner" src="banner.png" alt="Current Local Radar" />
+  <div id="top-banner-wrap">
+    <img id="banner-logo" src="logo.jpg" alt="Logo" />
+    <img id="banner-bar" src="backbanner.png" alt="Current Local Radar" />
+  </div>
   <div id="timestamp">Loading radar...</div>
 
   <script>
@@ -42,8 +59,8 @@
     //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
     const TARGET_COUNTIES = "FIPS IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
 
-    // Broadcast framing with clearance for your top banner:
-    const PAD_TOP = 130;         // Leaves 130px at the top so Van Buren County clears banner.png
+    // Broadcast framing matched to the 68px top banner:
+    const PAD_TOP = 85;          // 68px banner + 17px breathing room above Van Buren County
     const PAD_LEFT = 15;         // Tight left edge (Lake County / Chicago shoreline)
     const PAD_BOTTOM = 15;       // Tight bottom edge (below Winamac / Rochester)
     const PAD_RIGHT = 15;        // Tight right edge (east of LaGrange / Sturgis)
@@ -255,6 +272,3 @@
       loadRadar();
       setInterval(loadRadar, 5 * 60 * 1000);
     }
-  </script>
-</body>
-</html>
