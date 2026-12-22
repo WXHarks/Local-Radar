@@ -85,7 +85,7 @@
           SERVICE: 'WMS',
           VERSION: '1.1.1',
           REQUEST: 'GetMap',
-          LAYERS: 'mrms_hsr',
+          LAYERS: 'nexrad-n0q-wmst',
           FORMAT: 'image/png',
           TRANSPARENT: 'TRUE',
           SRS: 'EPSG:3857',
@@ -95,7 +95,7 @@
           TIME: isoTime
         });
 
-        return `${iemHost}/cgi-bin/wms/us/mrms_nn.cgi?${params.toString()}`;
+        return `${iemHost}/cgi-bin/wms/nexrad/n0q-t.cgi?${params.toString()}`;
       }
 
       function loadRadar() {
