@@ -26,21 +26,27 @@
 
   <script>
     // --- CUSTOMIZE THESE SETTINGS ---
-    const CENTER = [41.6764, -86.2520]; // South Bend, IN
-    const ZOOM = 7;
-    const FRAME_COUNT = 8;      // Number of 5-min frames (8 = 35 mins)
-    const FRAME_DELAY_MS = 650; // Animation speed (lower = faster)
+    const CENTER = [41.6764, -86.2520]; // South Bend, IN [Latitude, Longitude]
+    const ZOOM = 8;                     // Adjust zoom level to match your web map (e.g., 7, 8, or 9)
+    const FRAME_COUNT = 8;              // Number of 5-min frames (8 = 35 mins)
+    const FRAME_DELAY_MS = 650;         // Animation speed (lower = faster)
     // --------------------------------
 
-    const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs/leaflet/1.9.4';
+    // Load Leaflet + Esri Leaflet dynamically
+    const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs';
     const css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'https://' + cdnBase + '/leaflet.min.css';
+    css.href = 'https://' + cdnBase + '/leaflet/1.9.4/leaflet.min.css';
     document.head.appendChild(css);
 
     const script = document.createElement('script');
-    script.src = 'https://' + cdnBase + '/leaflet.min.js';
-    script.onload = initRadar;
+    script.src = 'https://' + cdnBase + '/leaflet/1.9.4/leaflet.min.js';
+    script.onload = () => {
+      const esriScript = document.createElement('script');
+      esriScript.src = 'https://' + cdnBase + '/esri-leaflet/3.0.12/esri-leaflet.min.js';
+      esriScript.onload = initRadar;
+      document.body.appendChild(esriScript);
+    };
     document.body.appendChild(script);
 
     function initRadar() {
@@ -53,10 +59,46 @@
         maxZoom: 18
       }).addTo(map);
 
-      // Roads, borders, and city names on top of the radar
+      // City names and highways on top of radar
       L.tileLayer(`${esriServices}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, {
         maxZoom: 18,
-        zIndex: 20
+        zIndex: 25
+      }).addTo(map);
+
+      // Top pane for crisp County & State borders above the radar
+      map.createPane('bordersPane');
+      map.getPane('bordersPane').style.zIndex = 650;
+      map.getPane('bordersPane').style.pointerEvents = 'none';
+
+      // Public US Census / ArcGIS Boundaries (Layer 1 = Counties, Layer 2 = States)
+      const tigerBase = 'https://' + ['tigerweb', 'geo', 'census', 'gov'].join('.') + '/arcgis/rest/services/TIGERweb/State_County/MapServer';
+
+      // US County Borders (thin subtle lines)
+      L.esri.featureLayer({
+        url: `${tigerBase}/1`,
+        pane: 'bordersPane',
+        simplifyFactor: 0.5,
+        precision: 4,
+        style: () => ({
+          color: '#ffffff',
+          weight: 0.9,
+          opacity: 0.45,
+          fillOpacity: 0
+        })
+      }).addTo(map);
+
+      // US State Borders (stronger crisp lines)
+      L.esri.featureLayer({
+        url: `${tigerBase}/0`,
+        pane: 'bordersPane',
+        simplifyFactor: 0.5,
+        precision: 4,
+        style: () => ({
+          color: '#ffffff',
+          weight: 2.0,
+          opacity: 0.85,
+          fillOpacity: 0
+        })
       }).addTo(map);
 
       let activeFrames = [];
@@ -65,7 +107,6 @@
       let loadGeneration = 0;
 
       function getTimestamps() {
-        // Round down to nearest 5 minutes, stepping back 5 mins to ensure latest scan is available
         const stepMs = 5 * 60 * 1000;
         const latest = Math.floor((Date.now() - stepMs) / stepMs) * stepMs;
         const times = [];
@@ -110,7 +151,6 @@
           const iso = dt.toISOString().slice(0, 16) + ':00Z';
           const url = buildWmsUrl(iso, bounds, size);
 
-          // Pre-download entire frame image in memory before adding to map
           const img = new Image();
           img.onload = () => {
             if (gen !== loadGeneration) return;
@@ -152,7 +192,6 @@
         }, FRAME_DELAY_MS);
       }
 
-      // Reload clean full-screen frames whenever panning or zooming finishes
       let moveTimeout = null;
       map.on('moveend', () => {
         clearTimeout(moveTimeout);
@@ -160,7 +199,7 @@
       });
 
       loadRadar();
-      setInterval(loadRadar, 5 * 60 * 1000); // Auto-refresh every 5 minutes
+      setInterval(loadRadar, 5 * 60 * 1000);
     }
   </script>
 </body>
