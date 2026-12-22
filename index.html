@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>South Bend Live Radar</title>
+  <title>Northern Indiana & SW Michigan Live Radar</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1116; }
@@ -26,13 +26,16 @@
 
   <script>
     // --- CUSTOMIZE THESE SETTINGS ---
-    const CENTER = [41.6764, -86.2520]; // South Bend, IN [Latitude, Longitude]
-    const ZOOM = 8;                     // Adjust zoom level to match your web map (e.g., 7, 8, or 9)
-    const FRAME_COUNT = 8;              // Number of 5-min frames (8 = 35 mins)
-    const FRAME_DELAY_MS = 650;         // Animation speed (lower = faster)
+    // MI: Berrien (26021), Van Buren (26159), Cass (26027), St. Joseph (26149)
+    // IN: Lake (18089), Porter (18127), LaPorte (18091), St. Joseph (18141), Elkhart (18039),
+    //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
+    const TARGET_COUNTIES = "GEOID IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
+    const PADDING_PX =; // Breathing room around your 15 counties when stretched
+    const BORDER_WEIGHT = 2.67;  // Exact outline width (2.67px) for both your 15 counties & all US States
+    const FRAME_COUNT = 8;       // Number of 5-min frames (8 = 35 mins)
+    const FRAME_DELAY_MS = 650;  // Animation speed (lower = faster)
     // --------------------------------
 
-    // Load Leaflet + Esri Leaflet dynamically
     const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs';
     const css = document.createElement('link');
     css.rel = 'stylesheet';
@@ -50,7 +53,7 @@
     document.body.appendChild(script);
 
     function initRadar() {
-      const map = L.map('map', { zoomControl: false }).setView(CENTER, ZOOM);
+      const map = L.map('map', { zoomControl: false }).setView([41.65, -86.45], 8);
 
       const esriServices = 'https://' + ['server', 'arcgisonline', 'com'].join('.') + '/ArcGIS/rest/services';
 
@@ -65,38 +68,55 @@
         zIndex: 25
       }).addTo(map);
 
-      // Top pane for crisp County & State borders above the radar
+      // Top pane so black borders always sit cleanly above the radar
       map.createPane('bordersPane');
       map.getPane('bordersPane').style.zIndex = 650;
       map.getPane('bordersPane').style.pointerEvents = 'none';
 
-      // Public US Census / ArcGIS Boundaries (Layer 1 = Counties, Layer 2 = States)
       const tigerBase = 'https://' + ['tigerweb', 'geo', 'census', 'gov'].join('.') + '/arcgis/rest/services/TIGERweb/State_County/MapServer';
 
-      // US County Borders (thin subtle lines)
-      L.esri.featureLayer({
+      let countyBounds = null;
+
+      // Filtered 15 County Borders (Crisp Black, 2.67px)
+      const countyLayer = L.esri.featureLayer({
         url: `${tigerBase}/1`,
         pane: 'bordersPane',
+        where: TARGET_COUNTIES,
         simplifyFactor: 0.5,
         precision: 4,
         style: () => ({
-          color: '#ffffff',
-          weight: 0.9,
-          opacity: 0.45,
+          color: '#000000',
+          weight: BORDER_WEIGHT,
+          opacity: 1.0,
           fillOpacity: 0
         })
       }).addTo(map);
 
-      // US State Borders (stronger crisp lines)
+      // Automatically fit the view to all 15 counties on load & when stretched
+      countyLayer.query().where(TARGET_COUNTIES).bounds((error, latLngBounds) => {
+        if (!error && latLngBounds) {
+          countyBounds = latLngBounds;
+          map.fitBounds(countyBounds, { padding: PADDING_PX });
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        map.invalidateSize();
+        if (countyBounds) {
+          map.fitBounds(countyBounds, { padding: PADDING_PX });
+        }
+      });
+
+      // All US State Borders (Crisp Black, 2.67px)
       L.esri.featureLayer({
         url: `${tigerBase}/0`,
         pane: 'bordersPane',
         simplifyFactor: 0.5,
         precision: 4,
         style: () => ({
-          color: '#ffffff',
-          weight: 2.0,
-          opacity: 0.85,
+          color: '#000000',
+          weight: BORDER_WEIGHT,
+          opacity: 1.0,
           fillOpacity: 0
         })
       }).addTo(map);
