@@ -8,7 +8,8 @@
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1116; }
     .leaflet-control-attribution { display: none !important; }
     .smooth-radar {
-      filter: blur(1.5px) contrast(1.15) saturate(1.2);
+      filter: blur(1.4px) contrast(1.15) saturate(1.2);
+      transition: opacity 0.25s linear;
     }
     #timestamp {
       position: absolute; bottom: 14px; left: 14px; z-index: 1000;
@@ -27,6 +28,7 @@
     // --- CUSTOMIZE THESE SETTINGS ---
     const CENTER = [41.6764, -86.2520]; // South Bend, IN
     const ZOOM = 7;
+    const FRAME_COUNT = 8;      // Number of 5-min frames (8 = 35 mins)
     const FRAME_DELAY_MS = 650; // Animation speed (lower = faster)
     // --------------------------------
 
@@ -60,70 +62,102 @@
       let activeFrames = [];
       let currentIndex = 0;
       let animationTimer = null;
+      let loadGeneration = 0;
+
+      function getTimestamps() {
+        // Round down to nearest 5 minutes, stepping back 5 mins to ensure latest scan is available
+        const stepMs = 5 * 60 * 1000;
+        const latest = Math.floor((Date.now() - stepMs) / stepMs) * stepMs;
+        const times = [];
+        for (let i = FRAME_COUNT - 1; i >= 0; i--) {
+          times.push(new Date(latest - i * stepMs));
+        }
+        return times;
+      }
+
+      function buildWmsUrl(isoTime, bounds, size) {
+        const iemHost = 'https://' + ['mesonet', 'agron', 'iastate', 'edu'].join('.');
+        const sw = L.CRS.EPSG3857.project(bounds.getSouthWest());
+        const ne = L.CRS.EPSG3857.project(bounds.getNorthEast());
+        const bbox = `${sw.x},${sw.y},${ne.x},${ne.y}`;
+
+        const params = new URLSearchParams({
+          SERVICE: 'WMS',
+          VERSION: '1.1.1',
+          REQUEST: 'GetMap',
+          LAYERS: 'nexrad-n0q-wmst',
+          FORMAT: 'image/png',
+          TRANSPARENT: 'TRUE',
+          SRS: 'EPSG:3857',
+          BBOX: bbox,
+          WIDTH: size.x,
+          HEIGHT: size.y,
+          TIME: isoTime
+        });
+
+        return `${iemHost}/cgi-bin/wms/nexrad/n0q-t.cgi?${params.toString()}`;
+      }
 
       function loadRadar() {
-        const iemHost = 'https://' + ['mesonet', 'agron', 'iastate', 'edu'].join('.');
-        // 8 frames (last 35 mins) in 5-min steps
-        const offsets = [
-          '-m35m', '-m30m', '-m25m', '-m20m', '-m15m', '-m10m', '-m05m', ''
-        ];
+        const gen = ++loadGeneration;
+        const bounds = map.getBounds();
+        const size = map.getSize();
+        const times = getTimestamps();
+        const staging = [];
+        let completed = 0;
 
-        const now = Date.now();
-        const stagingFrames = [];
+        times.forEach((dt, idx) => {
+          const iso = dt.toISOString().slice(0, 16) + ':00Z';
+          const url = buildWmsUrl(iso, bounds, size);
 
-        // Load frames sequentially so tiles never bottleneck or drop
-        function loadNext(index) {
-          if (index >= offsets.length) {
-            activeFrames.forEach(item => map.removeLayer(item.layer));
-            activeFrames = stagingFrames;
-            startAnimation();
-            return;
-          }
+          // Pre-download entire frame image in memory before adding to map
+          const img = new Image();
+          img.onload = () => {
+            if (gen !== loadGeneration) return;
+            const overlay = L.imageOverlay(url, bounds, {
+              opacity: 0,
+              zIndex: 10 + idx,
+              className: 'smooth-radar'
+            });
+            staging[idx] = { time: dt, overlay };
+            completed++;
 
-          const suffix = offsets[index];
-          const url = `${iemHost}/cache/tile.py/1.0.0/nexrad-n0q-900913${suffix}/{z}/{x}/{y}.png`;
-          const layer = L.tileLayer(url, {
-            opacity: 0.01, // Keeps tiles active in GPU cache while hidden
-            zIndex: 10 + index,
-            maxNativeZoom: 12,
-            maxZoom: 18,
-            keepBuffer: 6,
-            className: 'smooth-radar'
-          });
-
-          const frameTime = Math.floor((now - ((offsets.length - 1 - index) * 5 * 60 * 1000)) / 1000);
-          let advanced = false;
-
-          const proceed = () => {
-            if (advanced) return;
-            advanced = true;
-            stagingFrames.push({ time: frameTime, layer });
-            loadNext(index + 1);
+            if (completed === times.length) {
+              activeFrames.forEach(f => f && map.removeLayer(f.overlay));
+              activeFrames = staging.filter(Boolean);
+              activeFrames.forEach(f => f.overlay.addTo(map));
+              startAnimation();
+            }
           };
-
-          layer.once('load', proceed);
-          setTimeout(proceed, 1200);
-          layer.addTo(map);
-        }
-
-        loadNext(0);
+          img.onerror = () => {
+            completed++;
+          };
+          img.src = url;
+        });
       }
 
       function startAnimation() {
         if (animationTimer) clearInterval(animationTimer);
         animationTimer = setInterval(() => {
           if (!activeFrames.length) return;
+          const idx = currentIndex % activeFrames.length;
 
-          activeFrames.forEach((item, idx) => {
-            item.layer.setOpacity(idx === currentIndex ? 0.82 : 0.01);
+          activeFrames.forEach((item, i) => {
+            item.overlay.setOpacity(i === idx ? 0.82 : 0);
           });
 
-          const date = new Date(activeFrames[currentIndex].time * 1000);
           document.getElementById('timestamp').innerText =
-            'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          currentIndex = (currentIndex + 1) % activeFrames.length;
+            'RADAR • ' + activeFrames[idx].time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          currentIndex = (idx + 1) % activeFrames.length;
         }, FRAME_DELAY_MS);
       }
+
+      // Reload clean full-screen frames whenever panning or zooming finishes
+      let moveTimeout = null;
+      map.on('moveend', () => {
+        clearTimeout(moveTimeout);
+        moveTimeout = setTimeout(loadRadar, 350);
+      });
 
       loadRadar();
       setInterval(loadRadar, 5 * 60 * 1000); // Auto-refresh every 5 minutes
