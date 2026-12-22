@@ -70,28 +70,56 @@
           const host = data.host;
           const pastFrames = data.radar.past;
 
-          radarLayers.forEach(item => map.removeLayer(item.layer));
-          radarLayers = [];
+          const newLayers = [];
 
           pastFrames.forEach((frame, i) => {
-          setTimeout(() => {
             const url = `${host}${frame.path}/256/{z}/{x}/{y}/${COLOR_SCHEME}/${SMOOTH_RADAR}_${SHOW_SNOW}.png`;
             const layer = L.tileLayer(url, {
-              opacity: 0,
-              zIndex: 10,
-              maxNativeZoom: 7, // Prevents missing tiles when zoomed in past level 7
-              maxZoom: 18
+              opacity: 0.01, // Forces browser to download & decode all tiles immediately
+              zIndex: 10 + i,
+              maxNativeZoom: 7,
+              maxZoom: 18,
+              keepBuffer: 4
             });
-            layer.addTo(map);
-            radarLayers.push({ time: frame.time, layer });
-            if (radarLayers.length === 1) startAnimation();
-          }, i * 120); // Staggers tile requests by 120ms to avoid CDN rate limits
-        });
 
-          startAnimation();
+            // Automatically retry any tile that gets rate-limited by the CDN
+            layer.on('tileerror', function(e) {
+              if (!e.tile._retried) {
+                e.tile._retried = true;
+                setTimeout(() => {
+                  e.tile.src = e.tile.src + '?r=' + Date.now();
+                }, 800 + (i * 150));
+              }
+            });
+
+            layer.addTo(map);
+            newLayers.push({ time: frame.time, layer });
+          });
+
+          // Give tiles 1.5 seconds to finish pre-fetching before swapping out old loop
+          setTimeout(() => {
+            radarLayers.forEach(item => map.removeLayer(item.layer));
+            radarLayers = newLayers;
+            startAnimation();
+          }, 1500);
+
         } catch (err) {
           document.getElementById('timestamp').innerText = 'Radar feed unavailable';
         }
+      }
+
+      function startAnimation() {
+        if (animationTimer) clearInterval(animationTimer);
+        animationTimer = setInterval(() => {
+          if (!radarLayers.length) return;
+          radarLayers.forEach((item, idx) => {
+            item.layer.setOpacity(idx === currentIndex ? 0.8 : 0.01);
+          });
+          const date = new Date(radarLayers[currentIndex].time * 1000);
+          document.getElementById('timestamp').innerText =
+            'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          currentIndex = (currentIndex + 1) % radarLayers.length;
+        }, FRAME_DELAY_MS);
       }
 
       function startAnimation() {
