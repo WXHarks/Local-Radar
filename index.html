@@ -31,8 +31,8 @@
     //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
     const TARGET_COUNTIES = "FIPS IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
 
-    // Tight broadcast framing matching your Current Local Radar graphic:
-    const PAD_TOP = 15;          // Use 15 if banner sits above the Embed widget; use 85 if banner overlaps on top of the map
+    // Broadcast framing with clearance for your overlapping top banner:
+    const PAD_TOP = 100;         // Leaves ~100px at the top so Van Buren County sits cleanly under your banner
     const PAD_LEFT = 15;         // Tight left edge (Lake County / Chicago shoreline)
     const PAD_BOTTOM = 15;       // Tight bottom edge (below Winamac / Rochester)
     const PAD_RIGHT = 15;        // Tight right edge (east of LaGrange / Sturgis)
@@ -61,8 +61,7 @@
     document.body.appendChild(script);
 
     function initRadar() {
-      // zoomSnap: 0.1 snaps smoothly to the exact tenth of a zoom level that fills your frame
-      const map = L.map('map', { zoomControl: false, zoomSnap: 0.1 }).setView([41.72, -86.35], 8.5);
+      const map = L.map('map', { zoomControl: false, zoomSnap: 0.1 }).setView([41.78, -86.35], 8.5);
 
       const esriServices = 'https://' + ['server', 'arcgisonline', 'com'].join('.') + '/ArcGIS/rest/services';
 
