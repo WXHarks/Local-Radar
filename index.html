@@ -30,7 +30,6 @@
     const FRAME_DELAY_MS = 650; // Animation speed (lower = faster)
     // --------------------------------
 
-    // Load Leaflet CSS & JS dynamically so URLs stay intact
     const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs/leaflet/1.9.4';
     const css = document.createElement('link');
     css.rel = 'stylesheet';
@@ -52,89 +51,82 @@
         maxZoom: 18
       }).addTo(map);
 
-      // Roads, borders, and city names on top of the radar (Imagery Hybrid look)
+      // Roads, borders, and city names on top of the radar
       L.tileLayer(`${esriServices}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, {
         maxZoom: 18,
         zIndex: 20
       }).addTo(map);
 
-      let readyLayers = [];
+      let activeFrames = [];
       let currentIndex = 0;
       let animationTimer = null;
 
-      async function loadRadar() {
+      function loadRadar() {
         const iemHost = 'https://' + ['mesonet', 'agron', 'iastate', 'edu'].join('.');
-        // 8 frames (last 35 mins) loads quickly and prevents browser connection bottlenecks
+        // 8 frames (last 35 mins) in 5-min steps
         const offsets = [
           '-m35m', '-m30m', '-m25m', '-m20m', '-m15m', '-m10m', '-m05m', ''
         ];
 
         const now = Date.now();
-        const incomingLayers = [];
-        let loadedCount = 0;
+        const stagingFrames = [];
 
-        offsets.forEach((suffix, i) => {
-          const url = `${iemHost}/cache/tile.py/1.0.0/nexrad-n0q-900913${suffix}/{z}/{x}/{y}.png`;
+        // Load frames sequentially so tiles never bottleneck or drop
+        function loadNext(index) {
+          if (index >= offsets.length) {
+            // All frames 100% loaded: swap out old loop cleanly
+            activeFrames.forEach(item => map.removeLayer(item.layer));
+            activeFrames = stagingFrames;
+            startAnimation();
+            return;
+          }
+
+          const suffix = offsets[index];
+          // q2-hsr = Seamless MRMS Multi-Radar Mosaic (eliminates radar ring seams)
+          const url = `${iemHost}/cache/tile.py/1.0.0/q2-hsr-900913${suffix}/{z}/{x}/{y}.png`;
           const layer = L.tileLayer(url, {
-            opacity: 0,
-            zIndex: 10 + i,
+            opacity: 0.01, // Keeps tiles active in GPU cache while hidden
+            zIndex: 10 + index,
             maxNativeZoom: 12,
             maxZoom: 18,
             keepBuffer: 6,
-            updateWhenIdle: true,
             className: 'smooth-radar'
           });
 
-          const frameTime = Math.floor((now - ((offsets.length - 1 - i) * 5 * 60 * 1000)) / 1000);
-          const frameObj = { time: frameTime, layer, ready: false };
+          const frameTime = Math.floor((now - ((offsets.length - 1 - index) * 5 * 60 * 1000)) / 1000);
+          let advanced = false;
 
-          // Mark frame as ready ONLY after all visible tiles finish downloading
-          layer.on('load', () => {
-            frameObj.ready = true;
-            loadedCount++;
-            if (loadedCount === 1 && !readyLayers.length) {
-              readyLayers = incomingLayers;
-              startAnimation();
-            }
-          });
+          const proceed = () => {
+            if (advanced) return;
+            advanced = true;
+            stagingFrames.push({ time: frameTime, layer });
+            loadNext(index + 1);
+          };
 
+          layer.once('load', proceed);
+          // Safety fallback in case a single tile is slow
+          setTimeout(proceed, 1200);
           layer.addTo(map);
-          incomingLayers.push(frameObj);
-        });
+        }
 
-        // Swap in the new set once ready, cleaning up old frames
-        setTimeout(() => {
-          if (readyLayers !== incomingLayers) {
-            readyLayers.forEach(item => map.removeLayer(item.layer));
-            readyLayers = incomingLayers;
-          }
-        }, 4000);
+        loadNext(0);
       }
 
       function startAnimation() {
         if (animationTimer) clearInterval(animationTimer);
         animationTimer = setInterval(() => {
-          const playable = readyLayers.filter(f => f.ready);
-          if (!playable.length) return;
+          if (!activeFrames.length) return;
 
-          const activeFrame = playable[currentIndex % playable.length];
-          readyLayers.forEach(item => {
-            item.layer.setOpacity(item === activeFrame ? 0.82 : 0);
+          activeFrames.forEach((item, idx) => {
+            item.layer.setOpacity(idx === currentIndex ? 0.82 : 0.01);
           });
 
-          const date = new Date(activeFrame.time * 1000);
+          const date = new Date(activeFrames[currentIndex].time * 1000);
           document.getElementById('timestamp').innerText =
             'RADAR • ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          currentIndex = (currentIndex + 1) % playable.length;
+          currentIndex = (currentIndex + 1) % activeFrames.length;
         }, FRAME_DELAY_MS);
       }
-
-      // Re-verify tile readiness after panning or zooming to a new region
-      map.on('moveend', () => {
-        readyLayers.forEach(f => {
-          if (f.layer.isLoading()) f.ready = false;
-        });
-      });
 
       loadRadar();
       setInterval(loadRadar, 5 * 60 * 1000); // Auto-refresh every 5 minutes
