@@ -74,7 +74,6 @@
         // Load frames sequentially so tiles never bottleneck or drop
         function loadNext(index) {
           if (index >= offsets.length) {
-            // All frames 100% loaded: swap out old loop cleanly
             activeFrames.forEach(item => map.removeLayer(item.layer));
             activeFrames = stagingFrames;
             startAnimation();
@@ -82,8 +81,7 @@
           }
 
           const suffix = offsets[index];
-          // q2-hsr = Seamless MRMS Multi-Radar Mosaic (eliminates radar ring seams)
-          const url = `${iemHost}/cache/tile.py/1.0.0/q2-hsr-900913${suffix}/{z}/{x}/{y}.png`;
+          const url = `${iemHost}/cache/tile.py/1.0.0/nexrad-n0q-900913${suffix}/{z}/{x}/{y}.png`;
           const layer = L.tileLayer(url, {
             opacity: 0.01, // Keeps tiles active in GPU cache while hidden
             zIndex: 10 + index,
@@ -104,7 +102,6 @@
           };
 
           layer.once('load', proceed);
-          // Safety fallback in case a single tile is slow
           setTimeout(proceed, 1200);
           layer.addTo(map);
         }
