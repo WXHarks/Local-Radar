@@ -30,7 +30,7 @@
     // IN: Lake (18089), Porter (18127), LaPorte (18091), St. Joseph (18141), Elkhart (18039),
     //     LaGrange (18087), Pulaski (18131), Starke (18149), Fulton (18049), Marshall (18099), Kosciusko (18085)
     const TARGET_COUNTIES = "GEOID IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
-    const PADDING_PX =; // Breathing room around your 15 counties when stretched
+    const PADDING_PX = 25; // Breathing room around your 15 counties when stretched
     const BORDER_WEIGHT = 2.67;  // Exact outline width (2.67px) for both your 15 counties & all US States
     const FRAME_COUNT = 8;       // Number of 5-min frames (8 = 35 mins)
     const FRAME_DELAY_MS = 650;  // Animation speed (lower = faster)
@@ -103,7 +103,7 @@
       window.addEventListener('resize', () => {
         map.invalidateSize();
         if (countyBounds) {
-          map.fitBounds(countyBounds, { padding: PADDING_PX });
+          map.fitBounds(countyBounds, { padding: new L.Point(PADDING_PX, PADDING_PX });
         }
       });
 
