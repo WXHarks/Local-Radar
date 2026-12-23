@@ -14,12 +14,32 @@
       padding: 6px 12px; border-radius: 6px; font-family: sans-serif;
       font-size: 13px; font-weight: 600; letter-spacing: 0.5px;
       border: 1px solid rgba(255,255,255,0.15);
+      pointer-events: none;
+    }
+    #home-btn {
+      position: absolute; bottom: 14px; right: 14px; z-index: 1000;
+      width: 32px; height: 32px;
+      background: rgba(15, 20, 28, 0.85); color: #fff;
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    #home-btn:hover {
+      background: rgba(35, 45, 62, 0.95);
+      border-color: rgba(255,255,255,0.45);
+    }
+    #home-btn svg {
+      width: 16px; height: 16px; fill: currentColor;
     }
   </style>
 </head>
 <body>
   <div id="map"></div>
   <div id="timestamp">Loading radar...</div>
+  <button id="home-btn" title="Default extent" aria-label="Reset map view">
+    <svg viewBox="0 0 16 16"><path d="M8 1.5l-6.5 5.5h2v7h3.5v-4.5h2v4.5h3.5v-7h2L8 1.5z"/></svg>
+  </button>
 
   <script>
     const TARGET_COUNTIES = "FIPS IN ('26021','26159','26027','26149','18089','18127','18091','18141','18039','18087','18131','18149','18049','18099','18085')";
@@ -50,7 +70,9 @@
     document.body.appendChild(script);
 
     function initRadar() {
-      const map = L.map('map', { zoomControl: false, zoomSnap: 0.1 }).setView([41.78, -86.35], 8.5);
+      const defaultCenter = [41.78, -86.35];
+      const defaultZoom = 8.5;
+      const map = L.map('map', { zoomControl: false, zoomSnap: 0.1 }).setView(defaultCenter, defaultZoom);
       const esriServices = 'https://' + ['server', 'arcgisonline', 'com'].join('.') + '/ArcGIS/rest/services';
 
       L.tileLayer(`${esriServices}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 18 }).addTo(map);
@@ -75,9 +97,19 @@
         });
       }
 
+      let countyBounds = null;
+
+      // Wire up the Home button to reset cleanly to the 15-county starting extent
+      document.getElementById('home-btn').addEventListener('click', () => {
+        if (countyBounds) {
+          applyViewBounds(countyBounds);
+        } else {
+          map.setView(defaultCenter, defaultZoom);
+        }
+      });
+
       if (L.esri) {
         const arcgisPortal = 'https://' + ['services', 'arcgis', 'com'].join('.') + '/P3ePLMYs2RVChkJx/arcgis/rest/services';
-        let countyBounds = null;
 
         const countyLayer = L.esri.featureLayer({
           url: `${arcgisPortal}/USA_Counties_Generalized_Boundaries/FeatureServer/0`,
