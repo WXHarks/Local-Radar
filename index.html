@@ -7,7 +7,7 @@
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1116; }
     .leaflet-control-attribution { display: none !important; }
-    .smooth-radar { filter: blur(1.4px) contrast(1.15) saturate(1.2); transition: opacity 0.25s linear; }
+    .smooth-radar { filter: blur(1.0px) contrast(1.15) saturate(1.2); transition: opacity 0.25s linear; }
     #timestamp {
       position: absolute; bottom: 14px; left: 14px; z-index: 1000;
       background: rgba(15, 20, 28, 0.85); color: #fff;
@@ -51,6 +51,10 @@
     const BORDER_WEIGHT = 2.67;
     const FRAME_COUNT = 8;
     const FRAME_DELAY_MS = 650;
+
+    // Full Continental US bounds so panning or zooming anywhere never clips radar
+    const CONUS_SW = [24.0, -126.0];
+    const CONUS_NE = [50.0, -66.0];
 
     const cdnBase = ['cdnjs', 'cloudflare', 'com'].join('.') + '/ajax/libs';
     const css = document.createElement('link');
@@ -99,7 +103,6 @@
 
       let countyBounds = null;
 
-      // Wire up the Home button to reset cleanly to the 15-county starting extent
       document.getElementById('home-btn').addEventListener('click', () => {
         if (countyBounds) {
           applyViewBounds(countyBounds);
@@ -156,35 +159,34 @@
         return times;
       }
 
-      function buildWmsUrl(isoTime, bounds, size) {
+      function buildWmsUrl(isoTime, conusBounds) {
         const iemHost = 'https://' + ['mesonet', 'agron', 'iastate', 'edu'].join('.');
-        const sw = L.CRS.EPSG3857.project(bounds.getSouthWest());
-        const ne = L.CRS.EPSG3857.project(bounds.getNorthEast());
+        const sw = L.CRS.EPSG3857.project(conusBounds.getSouthWest());
+        const ne = L.CRS.EPSG3857.project(conusBounds.getNorthEast());
         const bbox = `${sw.x},${sw.y},${ne.x},${ne.y}`;
 
         const params = new URLSearchParams({
           SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap',
           LAYERS: 'nexrad-n0q-wmst', FORMAT: 'image/png', TRANSPARENT: 'TRUE',
-          SRS: 'EPSG:3857', BBOX: bbox, WIDTH: size.x, HEIGHT: size.y, TIME: isoTime
+          SRS: 'EPSG:3857', BBOX: bbox, WIDTH: 2400, HEIGHT: 1350, TIME: isoTime
         });
         return `${iemHost}/cgi-bin/wms/nexrad/n0q-t.cgi?${params.toString()}`;
       }
 
       function loadRadar() {
         const gen = ++loadGeneration;
-        const bounds = map.getBounds();
-        const size = map.getSize();
+        const conusBounds = L.latLngBounds(CONUS_SW, CONUS_NE);
         const times = getTimestamps();
         const staging = [];
         let completed = 0;
 
         times.forEach((dt, idx) => {
           const iso = dt.toISOString().slice(0, 16) + ':00Z';
-          const url = buildWmsUrl(iso, bounds, size);
+          const url = buildWmsUrl(iso, conusBounds);
           const img = new Image();
           img.onload = () => {
             if (gen !== loadGeneration) return;
-            const overlay = L.imageOverlay(url, bounds, {
+            const overlay = L.imageOverlay(url, conusBounds, {
               opacity: 0, zIndex: 10 + idx, className: 'smooth-radar'
             });
             staging[idx] = { time: dt, overlay };
@@ -212,12 +214,6 @@
           currentIndex = (idx + 1) % activeFrames.length;
         }, FRAME_DELAY_MS);
       }
-
-      let moveTimeout = null;
-      map.on('moveend', () => {
-        clearTimeout(moveTimeout);
-        moveTimeout = setTimeout(loadRadar, 350);
-      });
 
       loadRadar();
       setInterval(loadRadar, 5 * 60 * 1000);
